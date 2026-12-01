@@ -1,0 +1,18 @@
+# Temel alınan proje (kendi deposu var)
+anpr/
+
+# Resim ve belge dosyaları
+görseller/
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.pdf
+*.docx
+
+# Şifre ve ortam dosyaları
+.env
+.env.*
+
+__pycache__/
+.venv/
