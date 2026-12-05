@@ -42,7 +42,8 @@ anpr\.venv\Scripts\anpr.exe infer anpr\tests\fixtures\sample_plate.jpg
 
 `.env.example` dosyasını `.env` adıyla kopyalayıp kamera bilgilerini yazın.
 
-Canlı izleme (tarayıcıda `http://localhost:8765`):
+Canlı plaka okuma (tarayıcıda `http://localhost:8765`). Geçen aracın plakası, aynı sonuç üç
+okumada görülür görülmez ekrana yazılır:
 
 ```powershell
 anpr\.venv\Scripts\python.exe araclar\canli.py
@@ -57,7 +58,8 @@ anpr\.venv\Scripts\python.exe araclar\gecis_testi.py 20 20
 İki dedektör birlikte çalışır: `yolo-v9-s-608` yakın plakalarda, `yolo-v9-t-640` uzak plakalarda
 daha başarılı oldu (iç mekânda, kâğıt test plakasıyla yapılan sınırlı ölçüm).
 
-Her iki araç da test için kameradan alınan görüntüleri `kayitlar/` klasörüne yazar. Bu klasör
+Canlı okuma varsayılan olarak metin kaydı ve geçiş başına bir plaka kırpığı saklar (`--kare-kaydet`
+ile kareler de saklanır). Geçiş testi videoyu saklar. Kayıtlar `kayitlar/` klasörüne yazılır. Bu klasör
 depoya gönderilmez; görüntülerde kişi ve plaka bulunabileceği için KVKK'ya göre işlem yapın.
 
 ## Bilinen sınırlar
@@ -65,4 +67,5 @@ depoya gönderilmez; görüntülerde kişi ve plaka bulunabileceği için KVKK'y
 - 2.8 mm geniş açılı lensle plaka uzakta çok küçülür.
 - Baş aşağı plaka yanlış okunur.
 - Doğrulama kuralı yalnızca standart Türk plaka biçimini kabul eder; özel plakalar henüz desteklenmiyor.
-- Geçiş testi aracı canlı değil, kayıttan çalışır.
+- İşlemci ile saniyede yaklaşık 7-10 kare işlenir; çok hızlı (yaklaşık 1 saniyeden kısa) geçişler
+  için karar verilemeyebilir.
