@@ -62,10 +62,24 @@ Canlı okuma varsayılan olarak metin kaydı ve geçiş başına bir plaka kırp
 ile kareler de saklanır). Geçiş testi videoyu saklar. Kayıtlar `kayitlar/` klasörüne yazılır. Bu klasör
 depoya gönderilmez; görüntülerde kişi ve plaka bulunabileceği için KVKK'ya göre işlem yapın.
 
+### Ekran kartı (isteğe bağlı, Windows)
+
+`onnxruntime-directml` paketi kuruluysa `.env` içindeki `EKRAN_KARTI` değerine kart numarasını
+(0, 1, ...) yazın; canlı okuma her kareye iki dedektörü birden uygular. Paket ayrı bir klasöre de
+kurulabilir (yolu `DML_KLASORU`):
+
+```powershell
+anpr\.venv\Scripts\python.exe -m pip install --no-deps --target dml onnxruntime-directml
+```
+
+Denenen dizüstü bilgisayarda (RTX 3050) bir dedektörün kare başına süresi yaklaşık 180-200 ms'den
+25-31 ms'ye indi; okuma sonuçları aynı kaldı.
+
 ## Bilinen sınırlar
 
 - 2.8 mm geniş açılı lensle plaka uzakta çok küçülür.
 - Baş aşağı plaka yanlış okunur.
 - Doğrulama kuralı yalnızca standart Türk plaka biçimini kabul eder; özel plakalar henüz desteklenmiyor.
-- İşlemci ile saniyede yaklaşık 7-10 kare işlenir; çok hızlı (yaklaşık 1 saniyeden kısa) geçişler
+- Yalnız işlemciyle saniyede yaklaşık 7-10 kare işlenir; çok hızlı (yaklaşık 1 saniyeden kısa) geçişler
   için karar verilemeyebilir.
+- Aynı araç, arada birkaç kare kaçırılırsa iki ayrı geçiş olarak bildirilebilir.

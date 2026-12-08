@@ -4,8 +4,8 @@
 Seçenekler: --sure <sn>    bu kadar saniye sonra kendiliğinden kapanır
             --kare-kaydet  incelemek için saniyede bir kareyi de saklar (kişi görüntüsü içerir)
 
-Nasıl çalışır: her turda en güncel kare tek bir modele verilir (iki model sırayla; son bulan model
-önceliklidir). Okumalar geçişlere ayrılır; aynı sonuç 3 kez görülünce karar hemen ekrana yazılır.
+Nasıl çalışır: ekran kartı ayarlıysa (.env: EKRAN_KARTI) her turda en güncel kare iki modele verilir;
+işlemcide tek bir modele verilir (iki model sırayla; son bulan model önceliklidir). Okumalar geçişlere ayrılır; aynı sonuç 3 kez görülünce karar hemen ekrana yazılır.
 Varsayılan olarak yalnızca metin kaydı ve geçiş başına bir plaka kırpığı saklanır.
 """
 import argparse
@@ -21,13 +21,25 @@ from pathlib import Path
 from urllib.parse import quote
 
 import cv2
-from fast_alpr import ALPR
+
+kok = Path(__file__).resolve().parent.parent
+ayar = {}
+for s in (kok / ".env").read_text(encoding="utf-8").splitlines():
+    if "=" in s and not s.startswith("#"):
+        a, d = s.split("=", 1)
+        ayar[a.strip()] = d.strip().strip('"').strip("'")
+KART = ayar.get("EKRAN_KARTI", "")
+if KART and ayar.get("DML_KLASORU"):
+    # DirectML sürümü ayrı bir klasördeyse, onnxruntime oradan yüklenir.
+    sys.path.insert(0, str(kok / ayar["DML_KLASORU"]))
+
+import onnxruntime  # noqa: E402
+from fast_alpr import ALPR  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from takip import Takipci  # noqa: E402
 
 os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
-kok = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(kok / "anpr" / "src"))
 from anpr.postprocess.turkish import parse_turkish_plate  # noqa: E402
 
@@ -36,11 +48,6 @@ secenek.add_argument("--sure", type=int, default=0)
 secenek.add_argument("--kare-kaydet", action="store_true")
 secenek, _ = secenek.parse_known_args()
 
-ayar = {}
-for s in (kok / ".env").read_text(encoding="utf-8").splitlines():
-    if "=" in s and not s.startswith("#"):
-        a, d = s.split("=", 1)
-        ayar[a.strip()] = d.strip().strip('"').strip("'")
 adres = (f"rtsp://{ayar.get('KAMERA_KULLANICI', 'admin')}:{quote(ayar['KAMERA_SIFRE'], safe='')}"
          f"@{ayar['KAMERA_IP']}:554/cam/realmonitor?channel=1&subtype=0")
 
@@ -49,8 +56,32 @@ klasor = kok / "kayitlar" / datetime.now().strftime("%Y-%m-%d") / "canli"
 if secenek.kare_kaydet:
     (klasor / "kare").mkdir(exist_ok=True)
 
+KART_VAR = bool(KART) and "DmlExecutionProvider" in onnxruntime.get_available_providers()
+kart_ayari = {}
+if KART_VAR:
+    so = onnxruntime.SessionOptions()
+    so.enable_mem_pattern = False
+    so.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
+    saglayici = [("DmlExecutionProvider", {"device_id": int(KART)}), "CPUExecutionProvider"]
+    kart_ayari = dict(detector_providers=saglayici, detector_sess_options=so,
+                      ocr_providers=saglayici, ocr_sess_options=so)
 MODELLER = {m: ALPR(detector_model=f"yolo-v9-{m}-license-plate-end2end", ocr_model="cct-s-v2-global-model",
-                    detector_conf_thresh=0.4) for m in ("t-640", "s-608")}
+                    detector_conf_thresh=0.4, **kart_ayari) for m in ("t-640", "s-608")}
+
+
+def ortusme(a, b):
+    k = max(0, min(a.x2, b.x2) - max(a.x1, b.x1)) * max(0, min(a.y2, b.y2) - max(a.y1, b.y1))
+    t = (a.x2 - a.x1) * (a.y2 - a.y1) + (b.x2 - b.x1) * (b.y2 - b.y1) - k
+    return k / t if t else 0
+
+
+def iki_model(kare):
+    """Her kareye iki model; aynı plakayı ikisi de bulursa güveni yüksek olan kalır."""
+    secilen = []
+    for r in sorted([r for m in MODELLER.values() for r in m.predict(kare)], key=lambda r: -r.detection.confidence):
+        if all(ortusme(r.detection.bounding_box, q.detection.bounding_box) < 0.5 for q in secilen):
+            secilen.append(r)
+    return secilen
 
 kilit = threading.Lock()
 durum = {"kare": None, "sira": 0, "kutular": [], "kutu_zamani": 0.0, "fps_kamera": 0.0, "tur_ms": 0,
@@ -115,12 +146,15 @@ def isleyici():
             continue
         son_sira, zaman = sira, time.time()
         tur += 1
-        # Son bulan model önceliklidir; her 3 turda bir öteki de denenir. Kimse bulmuyorsa sırayla.
-        if tercih is None:
+        # Ekran kartında her kareye iki model yetişir. İşlemcide tek model: son bulan önceliklidir,
+        # her 3 turda bir öteki de denenir, kimse bulmuyorsa sırayla.
+        if KART_VAR:
+            ad = "ikisi"
+        elif tercih is None:
             ad = ("t-640", "s-608")[tur % 2]
         else:
             ad = tercih if tur % 3 else ("s-608" if tercih == "t-640" else "t-640")
-        sonuc = MODELLER[ad].predict(kare)
+        sonuc = iki_model(kare) if ad == "ikisi" else MODELLER[ad].predict(kare)
         ms = round((time.time() - zaman) * 1000)
         tespitler = []
         for r in sonuc:
@@ -219,5 +253,6 @@ if __name__ == "__main__":
         zamanlayici.start()
     threading.Thread(target=okuyucu, daemon=True).start()
     threading.Thread(target=isleyici, daemon=True).start()
+    print("İşleme:", f"ekran kartı {KART} (DirectML), her karede iki model" if KART_VAR else "işlemci", flush=True)
     print("Hazır: http://localhost:8765  (durdurmak için Ctrl+C)", flush=True)
     ThreadingHTTPServer(("127.0.0.1", 8765), Sunucu).serve_forever()

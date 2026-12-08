@@ -21,3 +21,6 @@ kayitlar/
 
 __pycache__/
 .venv/
+
+# Ayrı klasöre kurulan DirectML paketi
+dml/
