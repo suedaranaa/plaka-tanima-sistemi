@@ -13,6 +13,14 @@ görseller/
 # Şifre ve ortam dosyaları
 .env
 .env.*
+!.env.example
+
+# Kameradan alınan test kayıtları
+kayitlar/
+*.mp4
 
 __pycache__/
 .venv/
+
+# Ayrı klasöre kurulan DirectML paketi
+dml/
